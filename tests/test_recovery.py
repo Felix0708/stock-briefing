@@ -183,7 +183,7 @@ class RecoveryTest(unittest.TestCase):
         def fail():
             nonlocal calls
             calls+=1
-            raise RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDay limit: 0")
+            raise RuntimeError("429 RESOURCE_EXHAUSTED Generate content requests per day limit exceeded on Free Tier")
         with patch.object(retry.time,"sleep") as sleep:
             with self.assertRaises(RuntimeError):
                 retry.with_retry(fail,attempts=4,base_wait=15.0)
