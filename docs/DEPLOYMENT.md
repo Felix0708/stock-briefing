@@ -24,7 +24,7 @@ Repository secrets:
 
 Repository variables:
 
-- `GEMINI_MODEL`: 미등록 시 `gemini-2.5-flash-lite`
+- `GEMINI_MODEL`: 미등록 시 `gemini-2.5-flash`
 - `SEND_EMAIL`: 미등록 시 `true`; 메일 미사용 시 `false`
 
 Settings → Pages → Build and deployment → Source는 **GitHub Actions**로 설정한다.
