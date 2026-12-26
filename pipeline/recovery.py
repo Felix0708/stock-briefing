@@ -24,9 +24,14 @@ def lookback(settings, target):
     return max(settings.lookback_days,elapsed.days+2)
 
 
-def cached(settings, market, receipt):
+def get_item(settings, market, receipt):
     rows = rest(settings,"briefing_items",params={"market":f"eq.{market}","rcept_no":f"eq.{receipt}","select":"*"})
-    return rows[0] if rows and rows[0]["ready"] else None
+    return rows[0] if rows else None
+
+
+def cached(settings, market, receipt):
+    row = get_item(settings, market, receipt)
+    return row if row and row["ready"] else None
 
 
 def save_item(settings, target, filing, text, summary, ready):

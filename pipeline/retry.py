@@ -18,7 +18,11 @@ def with_retry(fn, *, attempts: int = 4, base_wait: float = 15.0, label: str = "
             return fn()
         except Exception as e:
             msg = str(e)
-            transient = any(
+            daily_quota = any(
+                marker in msg
+                for marker in ("PerDay", "GenerateRequestsPerDay", "limit: 0")
+            )
+            transient = not daily_quota and any(
                 marker in msg
                 for marker in (
                     "429", "503", "500", "502", "504",

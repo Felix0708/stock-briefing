@@ -108,10 +108,19 @@ else
   fail "Markdown 로컬 링크 검사 실패"
 fi
 
-if rg -n \
-  --glob '*.md' --glob '*.sh' --glob '*.yml' --glob '*.yaml' --glob '!scripts/qa.sh' \
-  'web/(app|components|lib)/|scripts/phase2-2-qa\.sh|docs/PHASE2_2_' \
-  "$ROOT" > "$STALE_PATHS_REPORT" 2>/dev/null; then
+STALE_PATTERN='web/(app|components|lib)/|scripts/phase2-2-qa\.sh|docs/PHASE2_2_'
+if command -v rg >/dev/null 2>&1; then
+  STALE_FOUND=$(rg -n \
+    --glob '*.md' --glob '*.sh' --glob '*.yml' --glob '*.yaml' --glob '!scripts/qa.sh' \
+    "$STALE_PATTERN" "$ROOT" 2>/dev/null || true)
+else
+  STALE_FOUND=$(grep -rnE \
+    --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.venv \
+    --include='*.md' --include='*.sh' --include='*.yml' --include='*.yaml' --exclude='qa.sh' \
+    "$STALE_PATTERN" "$ROOT" 2>/dev/null || true)
+fi
+if [[ -n "$STALE_FOUND" ]]; then
+  printf '%s\n' "$STALE_FOUND" > "$STALE_PATHS_REPORT"
   fail "이동 전 경로 참조 발견: $STALE_PATHS_REPORT 확인"
 else
   pass "이동 전 경로 참조 없음"
@@ -158,10 +167,11 @@ if [[ "$RUN_BUILD" -eq 1 ]]; then
   if [[ -x "$WEB_DIR/node_modules/.bin/next" ]] && \
     (cd "$WEB_DIR" && npm run build); then
     pass "Next.js production build 성공"
-    if [[ -d "$WEB_DIR/.next/static" ]] && \
-      rg -I -l \
-        '(AIza[0-9A-Za-z_-]{30,}|sb_secret_[0-9A-Za-z_-]{20,}|eyJhbGciOiJIUzI1Ni[A-Za-z0-9._-]{40,})' \
-        "$WEB_DIR/.next/static" > "$BUNDLE_SECRET_REPORT" 2>/dev/null; then
+    BUNDLE_SECRET_PATTERN='(AIza[0-9A-Za-z_-]{30,}|sb_secret_[0-9A-Za-z_-]{20,}|eyJhbGciOiJIUzI1Ni[A-Za-z0-9._-]{40,})'
+    if [[ -d "$WEB_DIR/.next/static" ]] && (
+      (command -v rg >/dev/null 2>&1 && rg -I -l "$BUNDLE_SECRET_PATTERN" "$WEB_DIR/.next/static" > "$BUNDLE_SECRET_REPORT" 2>/dev/null) ||
+      (! command -v rg >/dev/null 2>&1 && grep -rlEI "$BUNDLE_SECRET_PATTERN" "$WEB_DIR/.next/static" > "$BUNDLE_SECRET_REPORT" 2>/dev/null)
+    ); then
       fail "브라우저용 production 번들에서 실제 키 형태 문자열 발견"
     else
       pass "브라우저용 production 번들에서 실제 키 형태 미검출"
@@ -195,7 +205,7 @@ if [[ -n "$BASE_URL" ]]; then
       const value = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
       if (typeof value.answer !== "string" || !value.answer.trim()) process.exit(1);
       if (!Array.isArray(value.sources) || value.sources.length === 0) process.exit(1);
-      if (!value.sources.every((source) => /^https:\/\/(dart\.fss\.or\.kr|opendart\.fss\.or\.kr)\//.test(source.url))) process.exit(1);
+      if (!value.sources.every((source) => /^https:\/\/(dart\.fss\.or\.kr|opendart\.fss\.or\.kr|www\.sec\.gov|disclosure2\.edinet-fsa\.go\.jp)\//.test(source.url))) process.exit(1);
     ' "$TMP_BODY"; then
     pass "정상 질문 응답에 answer와 DART 출처 링크 포함"
   else

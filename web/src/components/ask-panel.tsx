@@ -53,14 +53,18 @@ function formatDate(value?: string) {
   return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
 }
 
+const ALLOWED_FILING_HOSTS = new Set([
+  "dart.fss.or.kr",
+  "opendart.fss.or.kr",
+  "www.sec.gov",
+  "disclosure2.edinet-fsa.go.jp",
+]);
+
 function isSafeUrl(value: string | null | undefined): value is string {
   if (!value) return false;
   try {
     const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      (url.hostname === "dart.fss.or.kr" || url.hostname === "opendart.fss.or.kr")
-    );
+    return url.protocol === "https:" && ALLOWED_FILING_HOSTS.has(url.hostname);
   } catch {
     return false;
   }

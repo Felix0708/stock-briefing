@@ -392,6 +392,22 @@ test("모킹된 정상 연동에서 답변을 생성하고 동일 DART URL 출�
           similarity: 0.92,
         },
         {
+          company: "애플",
+          report_nm: "수시보고 (8-K)",
+          rcept_dt: "20260705",
+          url: "https://www.sec.gov/Archives/edgar/data/320193/000032019326000001/aapl-8k.htm",
+          content: "미국 공시 근거",
+          similarity: 0.88,
+        },
+        {
+          company: "토요타",
+          report_nm: "유가증권보고서",
+          rcept_dt: "20260705",
+          url: "https://disclosure2.edinet-fsa.go.jp/WEEK0040.aspx?dwn=S100TEST",
+          content: "일본 공시 근거",
+          similarity: 0.85,
+        },
+        {
           company: "외부",
           report_nm: "허용하지 않는 링크",
           rcept_dt: "20260705",
@@ -407,6 +423,8 @@ test("모킹된 정상 연동에서 답변을 생성하고 동일 DART URL 출�
     const prompt = requestBody.contents[0].parts[0].text;
     assert.match(prompt, /1번 근거/);
     assert.match(prompt, /2번 근거/);
+    assert.match(prompt, /미국 공시 근거/);
+    assert.match(prompt, /일본 공시 근거/);
     assert.doesNotMatch(prompt, /제외되어야 하는 근거/);
     return Response.json({
       candidates: [{ content: { parts: [{ text: "공시 근거 답변입니다. [S1]" }] } }],
@@ -425,10 +443,12 @@ test("모킹된 정상 연동에서 답변을 생성하고 동일 DART URL 출�
 
   assert.equal(response.status, 200);
   assert.equal(payload.answer, "공시 근거 답변입니다. [S1]");
-  assert.equal(payload.sources.length, 1);
+  assert.equal(payload.sources.length, 3);
   assert.equal(payload.sources[0].similarity, 0.92);
   assert.match(payload.sources[0].url, /^https:\/\/dart\.fss\.or\.kr\//);
-  assert.equal(payload.meta.retrievedChunks, 2);
+  assert.match(payload.sources[1].url, /^https:\/\/www\.sec\.gov\//);
+  assert.match(payload.sources[2].url, /^https:\/\/disclosure2\.edinet-fsa\.go\.jp\//);
+  assert.equal(payload.meta.retrievedChunks, 4);
   assert.equal(calls, 3);
   assert.deepEqual(budgetLimits, [
     { rpm: 80, daily: 800 },

@@ -8,7 +8,15 @@ from dataclasses import replace
 from . import dart, edgar, edinet, emailer, embed, holdings, notify, publish, status, summarize, recovery
 from .config import load_settings
 
-def collect_target(settings, target, corp_codes, cik_map, index_only=False, dry_run=False):
+def _is_fatal_ai_error(error):
+    code = getattr(error, "code", None) or getattr(getattr(error, "response", None), "status_code", None)
+    msg = str(error)
+    return code in (400, 401, 403, 404, 429) or any(
+        marker in msg for marker in ("RESOURCE_EXHAUSTED", "API_KEY_INVALID", "PERMISSION_DENIED", "NOT_FOUND")
+    )
+
+
+def collect_target(settings, target, corp_codes, cik_map, index_only=False, dry_run=False, ai_state=None):
     company, market = target["name"], target["market"]
     result = {"company": company, "market": market, "stock_code": target["code"],
               "status": "failed", "filing_count": 0, "checked_at": status.timestamp()}
@@ -42,31 +50,42 @@ def collect_target(settings, target, corp_codes, cik_map, index_only=False, dry_
     summaries = []
     for filing in filings:
         durable = settings.rag_enabled and not dry_run and not index_only
-        cached = recovery.cached(settings,market,filing["rcept_no"]) if durable else None
-        if cached:
-            summaries.append(cached["summary_html"])
+        item = recovery.get_item(settings, market, filing["rcept_no"]) if durable else None
+        if item and item.get("ready"):
+            summaries.append(item["summary_html"])
             continue
         ready = True
-        try:
-            if market == "US":
-                text = edgar.fetch_document_text(filing, settings.doc_max_chars)
-            elif market == "JP":
-                text = edinet.fetch_document_text(filing, settings.doc_max_chars, settings.edinet_api_key)
-            else:
-                text = dart.fetch_document_text(settings.dart_api_key, filing["rcept_no"], settings.doc_max_chars)
-            if not text:
+        text = (item.get("document_text") or "") if item else ""
+        if not text.strip():
+            try:
+                if market == "US":
+                    text = edgar.fetch_document_text(filing, settings.doc_max_chars)
+                elif market == "JP":
+                    text = edinet.fetch_document_text(filing, settings.doc_max_chars, settings.edinet_api_key)
+                else:
+                    text = dart.fetch_document_text(settings.dart_api_key, filing["rcept_no"], settings.doc_max_chars)
+                if not text:
+                    ready = False
+            except Exception:
+                text = ""
                 ready = False
-        except Exception:
-            text = ""
-            ready = False
         filing.pop("_doc_url", None)
         summary_html = ""
         if not index_only:
-            try:
-                summary_html = summarize.summarize_company(settings.gemini_api_key, settings.gemini_model, company, [filing], {filing["rcept_no"]:text})
-            except Exception:
+            if ai_state and ai_state.get("halted"):
                 ready = False
                 summary_html = f"<ul><li>{html.escape(filing['report_nm'])}</li></ul><p>AI 요약 생성 실패 · 재처리 대기</p>"
+            else:
+                try:
+                    summary_html = summarize.summarize_company(settings.gemini_api_key, settings.gemini_model, company, [filing], {filing["rcept_no"]:text})
+                except Exception as error:
+                    ready = False
+                    summary_html = f"<ul><li>{html.escape(filing['report_nm'])}</li></ul><p>AI 요약 생성 실패 · 재처리 대기</p>"
+                    code = getattr(error, "code", None) or getattr(getattr(error, "response", None), "status_code", None)
+                    print(f"⚠ AI 요약 실패: {type(error).__name__} · HTTP {code or '해당 없음'} (모델: {settings.gemini_model}, 본문 생략)")
+                    if ai_state is not None and _is_fatal_ai_error(error):
+                        ai_state["halted"] = True
+                        print("⚠ AI 요약 일시 중단 · 나머지 공시는 원문·임베딩 저장 후 다음 실행에서 재처리")
             summaries.append(summary_html)
         if settings.rag_enabled and not dry_run and text:
             try:
@@ -138,12 +157,13 @@ def _run(settings, dry_run, companies, index_only, record):
             incomplete = True
             print("⚠ SEC 기업 목록 조회 실패")
     sections, results = [], []
+    ai_state = {"halted": False}
     for index, target in enumerate(targets):
         try:
             target_settings = settings
             if not index_only and not dry_run:
                 target_settings = replace(settings,lookback_days=recovery.lookback(settings,target))
-            section, result = collect_target(target_settings, target, corp_codes, cik_map, index_only, dry_run)
+            section, result = collect_target(target_settings, target, corp_codes, cik_map, index_only, dry_run, ai_state=ai_state)
         except Exception:
             section=None
             result={"company":target["name"],"market":target["market"],"stock_code":target["code"],"status":"failed","filing_count":0,"checked_at":status.timestamp()}

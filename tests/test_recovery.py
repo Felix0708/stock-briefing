@@ -1,9 +1,10 @@
+import contextlib
 import io
 import unittest
 import zipfile
 from datetime import datetime,timezone,timedelta
 from unittest.mock import patch,MagicMock
-from pipeline import recovery,notify,emailer,edgar,edinet,documents,summarize,dart
+from pipeline import recovery,notify,emailer,edgar,edinet,documents,summarize,dart,main,retry
 from pipeline.config import Settings
 
 
@@ -149,6 +150,45 @@ class RecoveryTest(unittest.TestCase):
         with patch.object(edgar.requests,'get',return_value=response) as get:
             with self.assertRaises(ValueError):edgar._get('https://www.sec.gov/doc')
         self.assertEqual(get.call_count,1)
+
+    def test_unready_item_reuses_stored_text_and_halts_on_fatal_ai_error(self):
+        settings=self.settings()
+        filings=[
+            {"rcept_no":"0001-26-000001","report_nm":"수시보고 (8-K)","rcept_dt":"20261201","url":"https://www.sec.gov/1"},
+            {"rcept_no":"0001-26-000002","report_nm":"수시보고 (8-K)","rcept_dt":"20261202","url":"https://www.sec.gov/2"},
+        ]
+        stored={"ready":False,"document_text":"cached filing body","summary_html":""}
+        ai_state={"halted":False}
+        output=io.StringIO()
+        class FakeQuotaError(RuntimeError):
+            code=429
+        with patch.object(main.edgar,"fetch_filings",return_value=filings), \
+             patch.object(main.recovery,"get_item",return_value=stored), \
+             patch.object(main.edgar,"fetch_document_text") as fetch_doc, \
+             patch.object(main.summarize,"summarize_company",side_effect=FakeQuotaError("RESOURCE_EXHAUSTED SECRET_TOKEN")) as summarize_fn, \
+             patch.object(main.embed,"index_filing",return_value=0), \
+             patch.object(main.recovery,"save_item") as save_item, \
+             contextlib.redirect_stdout(output):
+            _,result=main.collect_target(settings,{"name":"비공개종목","market":"US","code":"PRIVATE"},{},{"PRIVATE":1},ai_state=ai_state)
+        fetch_doc.assert_not_called()
+        self.assertEqual(summarize_fn.call_count,1)
+        self.assertTrue(ai_state["halted"])
+        self.assertEqual(result["status"],"partial")
+        self.assertEqual(save_item.call_count,2)
+        self.assertNotIn("SECRET_TOKEN",output.getvalue())
+        self.assertNotIn("비공개종목",output.getvalue())
+
+    def test_daily_quota_error_does_not_sleep_and_retry(self):
+        calls=0
+        def fail():
+            nonlocal calls
+            calls+=1
+            raise RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDay limit: 0")
+        with patch.object(retry.time,"sleep") as sleep:
+            with self.assertRaises(RuntimeError):
+                retry.with_retry(fail,attempts=4,base_wait=15.0)
+        self.assertEqual(calls,1)
+        sleep.assert_not_called()
 
 
 if __name__=="__main__":unittest.main()

@@ -17,11 +17,16 @@ function formatReceiptDate(value: string | null): string {
   return value;
 }
 
-function normalizeDartUrl(value: string | null): string | null {
+function normalizeFilingUrl(value: string | null): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
-    const allowedHosts = new Set(["dart.fss.or.kr", "opendart.fss.or.kr"]);
+    const allowedHosts = new Set([
+      "dart.fss.or.kr",
+      "opendart.fss.or.kr",
+      "www.sec.gov",
+      "disclosure2.edinet-fsa.go.jp",
+    ]);
     if (url.protocol !== "https:" || !allowedHosts.has(url.hostname)) return null;
     return url.toString();
   } catch {
@@ -62,7 +67,7 @@ export async function answerQuestion(
   const config = getServerConfig();
   const embedding = await embedQuestion(question, config);
   const matches = (await matchFilings(embedding, company, config)).flatMap((row) => {
-    const safeUrl = normalizeDartUrl(row.url);
+    const safeUrl = normalizeFilingUrl(row.url);
     return row.similarity >= config.minimumSimilarity && safeUrl
       ? [{ ...row, safeUrl }]
       : [];
