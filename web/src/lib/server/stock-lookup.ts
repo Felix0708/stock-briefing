@@ -138,8 +138,32 @@ export async function lookupStocks(query: string): Promise<StockMatch[]> {
   return limited;
 }
 
-// 수집 요청용: 입력을 정식 종목명으로 해석 (실패하면 원문 유지)
+// 수집 요청용: 한·미·일 순으로 정식 종목명·시장·코드를 해석 (실패하면 원문 KR 유지)
+export type CollectTarget = {
+  company: string;
+  dispatchTarget: string;
+};
+
+export async function resolveCollectTarget(query: string): Promise<CollectTarget> {
+  const trimmed = query.trim();
+  const kr = await lookupStocks(trimmed);
+  if (kr[0]) return { company: kr[0].name, dispatchTarget: kr[0].name };
+
+  for (const [nation, market] of [
+    ["USA", "US"],
+    ["JPN", "JP"],
+  ] as const) {
+    const world = await lookupWorldStocks(trimmed, nation);
+    if (world[0]) {
+      return {
+        company: world[0].name,
+        dispatchTarget: `${market}:${world[0].code}:${world[0].name}`,
+      };
+    }
+  }
+  return { company: trimmed, dispatchTarget: trimmed };
+}
+
 export async function resolveStockName(query: string): Promise<string> {
-  const matches = await lookupStocks(query);
-  return matches[0]?.name ?? query.trim();
+  return (await resolveCollectTarget(query)).company;
 }

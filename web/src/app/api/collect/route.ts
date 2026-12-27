@@ -7,7 +7,7 @@ import {
   getSession,
   type Session,
 } from "@/lib/server/auth";
-import { resolveStockName } from "@/lib/server/stock-lookup";
+import { resolveCollectTarget } from "@/lib/server/stock-lookup";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,7 +59,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       session,
     );
   }
-  const rawCompany = String((body as { company?: unknown })?.company ?? "").trim();
+  const payload = body as { company?: unknown; market?: unknown; code?: unknown };
+  const rawCompany = String(payload?.company ?? "").trim();
   if (!rawCompany || rawCompany.length > 50) {
     return withSession(
       NextResponse.json({ error: "종목명을 확인해 주세요." }, { status: 400 }),
@@ -67,8 +68,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // "skt" 같은 별칭·축약 입력을 정식 종목명으로 해석 (DART는 정확한 법인명만 매칭됨)
-  const company = await resolveStockName(rawCompany);
+  const rawMarket = typeof payload?.market === "string" ? payload.market.trim().toUpperCase() : "";
+  const rawCode = typeof payload?.code === "string" ? payload.code.trim().toUpperCase() : "";
+  const validOverseasCode =
+    (rawMarket === "US" && /^[A-Z][A-Z0-9.\-]{0,9}$/.test(rawCode)) ||
+    (rawMarket === "JP" && /^[0-9A-Z]{4,5}$/.test(rawCode));
+
+  // "skt", "apple" 같은 별칭·축약 입력을 정식 종목명·시장 코드로 해석
+  const { company, dispatchTarget } = validOverseasCode
+    ? { company: rawCompany, dispatchTarget: `${rawMarket}:${rawCode}:${rawCompany}` }
+    : await resolveCollectTarget(rawCompany);
 
   const token = process.env.GITHUB_DISPATCH_TOKEN?.trim();
   const repo = process.env.GITHUB_REPO?.trim();
@@ -82,7 +91,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const last = recentRequests.get(company);
+  const last = recentRequests.get(dispatchTarget);
   if (last && Date.now() - last < COOLDOWN_MS) {
     return withSession(
       NextResponse.json({
@@ -104,7 +113,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           "Content-Type": "application/json",
           "X-GitHub-Api-Version": "2022-11-28",
         },
-        body: JSON.stringify({ ref: "main", inputs: { company } }),
+        body: JSON.stringify({ ref: "main", inputs: { company: dispatchTarget } }),
       },
     );
 
@@ -120,7 +129,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    recentRequests.set(company, Date.now());
+    recentRequests.set(dispatchTarget, Date.now());
     return withSession(
       NextResponse.json({
         ok: true,

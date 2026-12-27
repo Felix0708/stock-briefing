@@ -190,5 +190,10 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(calls,1)
         sleep.assert_not_called()
 
+    def test_parse_company_target_supports_kr_us_and_jp(self):
+        self.assertEqual(main.parse_company_target("삼성전자"),{"name":"삼성전자","market":"KR","code":""})
+        self.assertEqual(main.parse_company_target("US:aapl:애플"),{"name":"애플","market":"US","code":"AAPL"})
+        self.assertEqual(main.parse_company_target("JP:7203"),{"name":"7203","market":"JP","code":"7203"})
+
 
 if __name__=="__main__":unittest.main()

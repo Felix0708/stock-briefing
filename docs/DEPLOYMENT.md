@@ -90,7 +90,7 @@ scripts/qa.sh --base-url http://localhost:3000
 - production 의존성 audit 고위험 취약점 0건
 - lint, typecheck, API 테스트, production build 실패 0건
 - production 브라우저 번들에서 실제 키 형태 문자열 미검출
-- 실제 질문 응답에 DART 출처가 포함됨
+- 실제 질문 응답에 DART·SEC·EDINET 공식 공시 출처가 포함됨
 - 운영 Supabase에 최신 `db/schema.sql`이 적용됨
 - 운영 Supabase에 `db/schema_phase5.sql` 적용 후 `db/verify_schema.sql` PASS
 - Upstash Redis가 연결되고 정상·초과·장애 시나리오가 각각 검증됨

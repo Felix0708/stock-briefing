@@ -551,8 +551,8 @@ export function PortfolioPanel() {
       setStockQuery("");
       await loadHoldings();
 
-      // 아직 공시가 수집 안 된 종목이면 백그라운드로 수집 요청 (국내 종목만 — 미국 공시는 미지원)
-      if (market === "KR") void (async () => {
+      // 아직 공시가 수집 안 된 종목이면 백그라운드로 수집 요청 (한·미·일 지원)
+      void (async () => {
         try {
           const cov = await api<{ covered: boolean }>(
             `/api/coverage?company=${encodeURIComponent(stockName)}`,
@@ -560,7 +560,7 @@ export function PortfolioPanel() {
           if (!cov.covered) {
             await api("/api/collect", {
               method: "POST",
-              body: JSON.stringify({ company: stockName }),
+              body: JSON.stringify({ company: stockName, market, code: stockCode }),
             });
           }
         } catch {

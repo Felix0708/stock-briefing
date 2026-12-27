@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       company:
-        description: "DART 등록 법인명 (예: 현대차)"
+        description: "법인명 또는 시장:코드:종목명 (예: 현대차, US:AAPL:애플, JP:7203:토요타자동차)"
         required: true
         type: string
 

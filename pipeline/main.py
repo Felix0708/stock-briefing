@@ -120,10 +120,20 @@ def run(dry_run=False, companies=None, index_only=False, lookback=None):
         raise
 
 
+def parse_company_target(raw: str) -> dict:
+    parts = raw.split(":", 2)
+    if len(parts) >= 2 and parts[0].strip().upper() in ("KR", "US", "JP") and parts[1].strip():
+        market = parts[0].strip().upper()
+        code = parts[1].strip().upper() if market != "KR" else parts[1].strip()
+        name = parts[2].strip() if len(parts) == 3 and parts[2].strip() else code
+        return {"name": name, "market": market, "code": code}
+    return {"name": raw.strip(), "market": "KR", "code": ""}
+
+
 def _run(settings, dry_run, companies, index_only, record):
     names = companies if companies is not None else settings.watchlist
-    targets = [{"name": name, "market": "KR", "code": ""} for name in names]
-    public_keys = {("KR", name) for name in names}
+    targets = [parse_company_target(name) for name in names]
+    public_keys = {(target["market"], target["name"]) for target in targets}
     incomplete = False
     if companies is None:
         try:

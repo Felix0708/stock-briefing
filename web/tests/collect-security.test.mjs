@@ -81,3 +81,34 @@ test("workflow_dispatch 입력은 쉘 코드가 아닌 단일 환경변수 인�
   assert.equal(result.status, 0);
   assert.equal(result.stdout, hostile);
 });
+
+test("해외 종목 온디맨드 수집은 시장·코드·종목명 형식으로 워크플로를 실행한다", async () => {
+  let dispatchBody = null;
+  globalThis.fetch = async (url, init) => {
+    const target = String(url);
+    if (target.endsWith("/auth/v1/user")) {
+      return Response.json({ id: "user-1", email: "user@example.com" }, { status: 200 });
+    }
+    if (target.includes("/actions/workflows/collect-company.yml/dispatches")) {
+      dispatchBody = JSON.parse(init.body);
+      return new Response(null, { status: 204 });
+    }
+    assert.fail(`unexpected fetch: ${target}`);
+  };
+
+  const response = await POST(
+    new NextRequest("http://localhost/api/collect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ company: "애플", market: "US", code: "aapl" }),
+    }),
+  );
+
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.resolvedCompany, "애플");
+  assert.deepEqual(dispatchBody, {
+    ref: "main",
+    inputs: { company: "US:AAPL:애플" },
+  });
+});

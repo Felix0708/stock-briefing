@@ -135,6 +135,39 @@ Content-Type: application/json
 필드가 아니므로 보내면 거부됩니다. 완료 거래가 없거나 승·패 없이 무승부만 있으면 `win_rate`는
 `null`입니다. 이 데이터와 `important_sections` 공개 JSON은 참고용이고 자동 주문 조건이 아닙니다.
 
+### ISA 잔고 연동
+
+Stock-Trading의 읽기 전용 자산 수집기에서 `ISA_BROKER=KIS` 또는 `KIWOOM`을 선택하고 해당 ISA 전용 키를 설정합니다. 증권사 API 이용 등록 및 계좌별 권한은 필요합니다. 웹 서버에는 증권사 비밀키를 저장하지 않습니다.
+
+`PUT /api/sync/account-equity` v1 시리즈의 선택 필드 `account_kind: "isa"`는 `live / KRW / account-total-assets`에서만 허용합니다. 이 경우 각 point에는 `isa_holdings: [{code, name, quantity, value}]`가 필수이며 수량·평가금액은 문자열입니다. 최대 200종목, 6자리 종목코드, 중복 없음, 보유종목 합계 및 현금 포함 총자산을 검증합니다. 통화별 상세·기존 breakdown과 혼용하지 않습니다.
+
+`supabase/migrations/20260918052709_isa_account_equity.sql` 적용 후 웹을 배포하고 수집기를 갱신합니다. 실계좌 화면에서 증권사별 ISA 카드와 보유종목을 표시합니다. 등록 보유종목과의 중복 합산, 일반 해외주식 양도세 산정, 주문 실행은 하지 않습니다. 기존 계좌 자산 API·데이터는 그대로 호환됩니다.
+
+### 실계좌 조회 잔고와 직접·자동 구분
+
+`20260918055337_live_holdings_ownership.sql` 적용 후 배포합니다. `PUT /api/sync/broker-holdings`는 같은 연동 토큰으로 `{version:1,snapshots:[{broker,account_kind,market,collected_at,holdings}]}`를 받습니다. `account_kind`는 `general|isa`, `market`은 `KR|US`이며 ISA는 KR만 허용합니다. 종목은 `{stock_code,stock_name,quantity,avg_price,automated_quantity}`입니다. `automated_quantity`는 검증된 자동매매 보유량 또는 미확인 `null`이며 실제 수량보다 클 수 없습니다. 잔고·수량·주문 기록만으로 매수 주체별 평단가를 만들지 않습니다.
+
+- 최신 완전 조회에 성공한 계좌·시장의 잔고를 우선 표시합니다. 성공한 빈 잔고는 0종목, 조회 실패는 이전 기록 유지입니다. 모의 및 다른 계좌는 변경하지 않습니다.
+- 수기 입력 원본·매매 이력은 삭제하지 않으며, 같은 조회 범위의 수기 종목은 중복 합산하지 않습니다. 조회 잔고는 수기 수정·삭제 버튼이 없습니다.
+- 직접투자와 자동매매가 같은 종목을 보유하면 한 행에서 각각의 수량을 표시합니다. 주문 이력 부재·미확정 주문·수량 충돌은 ‘매수 주체 확인 필요’입니다.
+- ISA 수기 등록은 기존 계좌별 장부의 별도 키 `KIS_ISA|KIWOOM_ISA`를 사용하므로 일반계좌의 같은 종목과 매매·정정·백업 복원까지 분리됩니다. 연결된 ISA는 직접 재등록할 필요가 없습니다.
+- 브리핑 수집도 RLS가 적용되는 `briefing_holdings` 뷰의 동일한 유효 잔고를 사용합니다. 증권사 최신 조회 잔고는 복원으로 덮어쓰지 않으며 수기 장부만 기존 백업에 포함됩니다.
+- `ip_not_registered`는 키움 8050 전용 진단입니다. 등록된 네트워크로 복귀하면 다음 정기 수집에 재시도하며, 기존 정상 금액을 지우지 않습니다.
+
+적용 순서는 DB 마이그레이션 → 웹 배포 → Stock-Trading 읽기 전용 수집기 재시작 → 수신 시각·수량 대조입니다. Git 푸시만으로 로컬 수집기는 갱신되지 않습니다. 웹의 새로고침도 증권사 API 재수집을 요청하지 않습니다. 잔고 연동 때문에 실주문 잠금을 해제할 필요는 없습니다.
+
+‘증권사 조회’는 수집 방식, ‘직접/자동’은 매수 주체입니다. 자동 조회된 직접투자도 직접으로 표시합니다. 이 경로의 개별 종목 조회는 국내·미국 및 ISA 국내 범위이며, JPY 자산 합산이 일본 개별 종목 자동 조회를 뜻하지 않습니다. 잔고만으로 과거 매매·세금용 취득원가를 복원하지 않습니다. 변경 배경과 검증 범위는 [개발 기록](DEVLOG.md#2026-09-18--실계좌-잔고와-매수-주체-분리)에 정리했습니다.
+
+### 전략 비교용 성과
+
+모의계좌의 기존 전체 체결 성과는 유지하고, 선택 필드 `performance[].evaluation`으로 전략 비교용 표본을 함께 수신합니다. 적용 순서는 운영 승인 후 `20260918150648_performance_evaluation.sql` → 웹 배포 → 송신기 활성화입니다. 운영 적용 여부는 별도 확인하며, 이 문서가 적용 완료를 뜻하지 않습니다.
+
+- v1 필드: `version`, `total_count`, `eligible_count`, `excluded_count`, `reason_counts`, `cohorts`. `total_count`는 기존 `all.count`와 같고 비교 가능+제외 건수의 합입니다. 과거 자료·필드 생략은 `NULL`로 저장해 ‘평가자료 미수신’으로 표시합니다.
+- 코호트는 64자리 소문자 hex `policy_hash`와 `currency`(KRW/USD)별로 구분하며 최대 100개입니다. `count,wins,losses,draws,win_rate,profit_loss,net_profit_loss,unknown_costs`만 허용합니다. 정책 간 승률을 합산하지 않으며 승률은 무승부 제외입니다.
+- 제외 사유는 `MOCK_SESSION_LIMIT`, `SYSTEM_INCIDENT`, `POLICY_CHANGE`, `DATA_INSUFFICIENT`, `EXECUTION_DELAY_UNATTRIBUTED`, `REVIEW_REQUIRED`만 허용합니다. 한 거래의 사유가 여러 개일 수 있어 사유별 합계와 제외 거래 수가 다를 수 있습니다.
+- 비용 전 손익과 비용 반영 손익을 구분합니다. `unknown_costs>0`이면 비용 반영 손익은 반드시 `null`입니다. 가상 손익이나 미확인 비용을 0으로 채우지 않습니다.
+- 신호·주문·계좌 식별자, 자유 서술 오류, 개인 설정은 받지 않습니다. 기존 RLS 및 원자적 성과 교체·백업 경로를 유지합니다. 롤백 시 송신기 평가자료 전송 중지→이전 웹 복귀 순서를 따르며 추가 nullable 컬럼은 남겨도 기존 경로와 호환됩니다.
+
 ## 설계 결정 기록 (요약)
 
 ### 로그인·가입 보호
@@ -202,35 +235,3 @@ npm run typecheck && npm run lint && npm run test:api  # 검증
 
 ---
 *본 프로젝트의 요약·답변은 투자 권유가 아니며, 투자 판단의 책임은 이용자 본인에게 있습니다.*
-# ISA 잔고 연동
-
-Stock-Trading의 읽기 전용 자산 수집기에서 `ISA_BROKER=KIS` 또는 `KIWOOM`을 선택하고 해당 ISA 전용 키를 설정합니다. 증권사 API 이용 등록 및 계좌별 권한은 필요합니다. 웹 서버에는 증권사 비밀키를 저장하지 않습니다.
-
-`PUT /api/sync/account-equity` v1 시리즈의 선택 필드 `account_kind: "isa"`는 `live / KRW / account-total-assets`에서만 허용합니다. 이 경우 각 point에는 `isa_holdings: [{code, name, quantity, value}]`가 필수이며 수량·평가금액은 문자열입니다. 최대 200종목, 6자리 종목코드, 중복 없음, 보유종목 합계 및 현금 포함 총자산을 검증합니다. 통화별 상세·기존 breakdown과 혼용하지 않습니다.
-
-`supabase/migrations/20260918052709_isa_account_equity.sql` 적용 후 웹을 배포하고 수집기를 갱신합니다. 실계좌 화면에서 증권사별 ISA 카드와 보유종목을 표시합니다. 등록 보유종목과의 중복 합산, 일반 해외주식 양도세 산정, 주문 실행은 하지 않습니다. 기존 계좌 자산 API·데이터는 그대로 호환됩니다.
-
-### 실계좌 조회 잔고와 직접·자동 구분
-
-`20260918055337_live_holdings_ownership.sql` 적용 후 배포합니다. `PUT /api/sync/broker-holdings`는 같은 연동 토큰으로 `{version:1,snapshots:[{broker,account_kind,market,collected_at,holdings}]}`를 받습니다. `account_kind`는 `general|isa`, `market`은 `KR|US`이며 ISA는 KR만 허용합니다. 종목은 `{stock_code,stock_name,quantity,avg_price,automated_quantity}`입니다. `automated_quantity`는 검증된 자동매매 보유량 또는 미확인 `null`이며 실제 수량보다 클 수 없습니다. 잔고·수량·주문 기록만으로 매수 주체별 평단가를 만들지 않습니다.
-
-- 최신 완전 조회에 성공한 계좌·시장의 잔고를 우선 표시합니다. 성공한 빈 잔고는 0종목, 조회 실패는 이전 기록 유지입니다. 모의 및 다른 계좌는 변경하지 않습니다.
-- 수기 입력 원본·매매 이력은 삭제하지 않으며, 같은 조회 범위의 수기 종목은 중복 합산하지 않습니다. 조회 잔고는 수기 수정·삭제 버튼이 없습니다.
-- 직접투자와 자동매매가 같은 종목을 보유하면 한 행에서 각각의 수량을 표시합니다. 주문 이력 부재·미확정 주문·수량 충돌은 ‘매수 주체 확인 필요’입니다.
-- ISA 수기 등록은 기존 계좌별 장부의 별도 키 `KIS_ISA|KIWOOM_ISA`를 사용하므로 일반계좌의 같은 종목과 매매·정정·백업 복원까지 분리됩니다. 연결된 ISA는 직접 재등록할 필요가 없습니다.
-- 브리핑 수집도 RLS가 적용되는 `briefing_holdings` 뷰의 동일한 유효 잔고를 사용합니다. 증권사 최신 조회 잔고는 복원으로 덮어쓰지 않으며 수기 장부만 기존 백업에 포함됩니다.
-- `ip_not_registered`는 키움 8050 전용 진단입니다. 등록된 네트워크로 복귀하면 다음 정기 수집에 재시도하며, 기존 정상 금액을 지우지 않습니다.
-
-적용 순서는 DB 마이그레이션 → 웹 배포 → Stock-Trading 읽기 전용 수집기 재시작 → 수신 시각·수량 대조입니다. Git 푸시만으로 로컬 수집기는 갱신되지 않습니다. 웹의 새로고침도 증권사 API 재수집을 요청하지 않습니다. 잔고 연동 때문에 실주문 잠금을 해제할 필요는 없습니다.
-
-‘증권사 조회’는 수집 방식, ‘직접/자동’은 매수 주체입니다. 자동 조회된 직접투자도 직접으로 표시합니다. 이 경로의 개별 종목 조회는 국내·미국 및 ISA 국내 범위이며, JPY 자산 합산이 일본 개별 종목 자동 조회를 뜻하지 않습니다. 잔고만으로 과거 매매·세금용 취득원가를 복원하지 않습니다. 변경 배경과 검증 범위는 [개발 기록](DEVLOG.md#2026-09-18--실계좌-잔고와-매수-주체-분리)에 정리했습니다.
-
-### 전략 비교용 성과
-
-모의계좌의 기존 전체 체결 성과는 유지하고, 선택 필드 `performance[].evaluation`으로 전략 비교용 표본을 함께 수신합니다. 적용 순서는 운영 승인 후 `20260918150648_performance_evaluation.sql` → 웹 배포 → 송신기 활성화입니다. 운영 적용 여부는 별도 확인하며, 이 문서가 적용 완료를 뜻하지 않습니다.
-
-- v1 필드: `version`, `total_count`, `eligible_count`, `excluded_count`, `reason_counts`, `cohorts`. `total_count`는 기존 `all.count`와 같고 비교 가능+제외 건수의 합입니다. 과거 자료·필드 생략은 `NULL`로 저장해 ‘평가자료 미수신’으로 표시합니다.
-- 코호트는 64자리 소문자 hex `policy_hash`와 `currency`(KRW/USD)별로 구분하며 최대 100개입니다. `count,wins,losses,draws,win_rate,profit_loss,net_profit_loss,unknown_costs`만 허용합니다. 정책 간 승률을 합산하지 않으며 승률은 무승부 제외입니다.
-- 제외 사유는 `MOCK_SESSION_LIMIT`, `SYSTEM_INCIDENT`, `POLICY_CHANGE`, `DATA_INSUFFICIENT`, `EXECUTION_DELAY_UNATTRIBUTED`, `REVIEW_REQUIRED`만 허용합니다. 한 거래의 사유가 여러 개일 수 있어 사유별 합계와 제외 거래 수가 다를 수 있습니다.
-- 비용 전 손익과 비용 반영 손익을 구분합니다. `unknown_costs>0`이면 비용 반영 손익은 반드시 `null`입니다. 가상 손익이나 미확인 비용을 0으로 채우지 않습니다.
-- 신호·주문·계좌 식별자, 자유 서술 오류, 개인 설정은 받지 않습니다. 기존 RLS 및 원자적 성과 교체·백업 경로를 유지합니다. 롤백 시 송신기 평가자료 전송 중지→이전 웹 복귀 순서를 따르며 추가 nullable 컬럼은 남겨도 기존 경로와 호환됩니다.
