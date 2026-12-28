@@ -62,6 +62,44 @@ class PublicBriefingPrivacyTest(unittest.TestCase):
         self.assertEqual([row["company"] for row in payload["sections"]], ["공개"])
         self.assertNotIn("private", json.dumps(payload, ensure_ascii=False))
 
+    def test_us_and_jp_important_sections_exclude_form4(self):
+        sections = [
+            {
+                "company": "Example US",
+                "market": "US",
+                "summary_html": "<p>US 요약</p>",
+                "filings": [
+                    {"report_nm": "내부자 매도 (Form 4)", "rcept_no": "1", "rcept_dt": "20261226", "url": "https://www.sec.gov/example-form4"},
+                    {"report_nm": "수시보고 (8-K)", "rcept_no": "2", "rcept_dt": "20261226", "url": "https://www.sec.gov/example-8k"},
+                    {"report_nm": "연차보고서 (10-K)", "rcept_no": "3", "rcept_dt": "20261226", "url": "https://www.sec.gov/example-10k"},
+                ],
+            },
+            {
+                "company": "Form4 Only",
+                "market": "US",
+                "summary_html": "<p>내부자만</p>",
+                "filings": [
+                    {"report_nm": "내부자 매도 (Form 4)", "rcept_no": "4", "rcept_dt": "20261226", "url": "https://www.sec.gov/example-form4-only"},
+                ],
+            },
+            {
+                "company": "Example JP",
+                "market": "JP",
+                "summary_html": "<p>JP 요약</p>",
+                "filings": [
+                    {"report_nm": "임시보고서", "rcept_no": "5", "rcept_dt": "20261226", "url": "https://disclosure2.edinet-fsa.go.jp/example"},
+                ],
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = publish(sections, {("US", "Example US"), ("US", "Form4 Only"), ("JP", "Example JP")}, base_dir=Path(directory))
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        important = {row["company"]: [f["report_nm"] for f in row["filings"]] for row in payload["important_sections"]}
+        self.assertEqual(important, {
+            "Example US": ["수시보고 (8-K)", "연차보고서 (10-K)"],
+            "Example JP": ["임시보고서"],
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ from .config import Settings
 
 # 투자 판단에 큰 영향을 주는 공시 키워드 (report_nm 기준 부분 일치)
 IMPORTANT_KEYWORDS = [
+    # 한국 DART
     "유상증자",
     "무상증자",
     "감자",
@@ -33,6 +34,19 @@ IMPORTANT_KEYWORDS = [
     "회생",
     "영업(잠정)실적",
     "매출액또는손익구조",
+    # 미국 SEC EDGAR (일상적 Form 4 내부자 매매 제외)
+    "(8-K",
+    "(10-K",
+    "(10-Q",
+    "(6-K",
+    "(20-F",
+    "(S-1",
+    # 일본 EDINET
+    "유가증권보고서",
+    "사분기보고서",
+    "반기보고서",
+    "임시보고서",
+    "유가증권신고서",
 ]
 
 MAX_RECIPIENTS = 50  # Gmail 일일 한도 보호
