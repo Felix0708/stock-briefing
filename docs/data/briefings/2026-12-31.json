@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-31",
+  "generated_at": "2026-12-31T12:01:52+09:00",
+  "sections": [
+    {
+      "company": "현대제철",
+      "market": "KR",
+      "summary_html": "<ul>\n<li><b>기업설명회(IR)개최(안내공시)</b>: 현대제철은 2027년 1월 6일부터 1월 7일까지 홍콩 JW 메리어트 호텔에서 열리는 &#x27;Daiwa Industrials Conference 2027&#x27;에 참가하여 해외 기관투자자를 대상으로 소규모 그룹 미팅을 진행합니다. 주요 설명회 내용은 2026년 3분기 실적 및 주요 경영현황에 대한 질의응답입니다.</li>\n</ul>",
+      "filings": [
+        {
+          "report_nm": "기업설명회(IR)개최(안내공시)",
+          "rcept_no": "20261230800819",
+          "rcept_dt": "20261230",
+          "flr_nm": "현대제철",
+          "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230800819"
+        }
+      ]
+    }
+  ],
+  "important_sections": [],
+  "collection_status": [
+    {
+      "company": "버크셔 해서웨이 B",
+      "market": "US",
+      "status": "failed",
+      "filing_count": 0,
+      "checked_at": "2026-12-31T03:01:31+00:00"
+    },
+    {
+      "company": "옥타",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2026-12-31T03:01:32+00:00"
+    },
+    {
+      "company": "스페이스X",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2026-12-31T03:01:34+00:00"
+    },
+    {
+      "company": "유니티 소프트웨어",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2026-12-31T03:01:35+00:00"
+    },
+    {
+      "company": "클리어 시큐어",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2026-12-31T03:01:37+00:00"
+    },
+    {
+      "company": "현대제철",
+      "market": "KR",
+      "status": "success",
+      "filing_count": 1,
+      "checked_at": "2026-12-31T03:01:38+00:00"
+    }
+  ]
+}
