@@ -1,0 +1,50 @@
+{
+  "date": "2027-01-02",
+  "generated_at": "2027-01-02T11:55:11+09:00",
+  "sections": [],
+  "important_sections": [],
+  "collection_status": [
+    {
+      "company": "버크셔 해서웨이 B",
+      "market": "US",
+      "status": "failed",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:03+00:00"
+    },
+    {
+      "company": "옥타",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:05+00:00"
+    },
+    {
+      "company": "스페이스X",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:06+00:00"
+    },
+    {
+      "company": "유니티 소프트웨어",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:07+00:00"
+    },
+    {
+      "company": "클리어 시큐어",
+      "market": "US",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:09+00:00"
+    },
+    {
+      "company": "현대제철",
+      "market": "KR",
+      "status": "empty",
+      "filing_count": 0,
+      "checked_at": "2027-01-02T02:55:10+00:00"
+    }
+  ]
+}
